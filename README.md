@@ -61,7 +61,8 @@ Clone https://github.com/elfa-ai/research-chat and follow its AGENTS.md to set i
 - **Answer its questions.** If a question is too broad, the agent replies with a few questions instead of results. Answer them in the chat.
 - **Read the results.** Each result shows the kind of signal (such as `switching` or `complaining`), a confidence from 0 to 1, what it is about, the author, why it matters now, and a link to the post.
 - **Cancel.** **Cancel** stops a running turn. Results it found before the stop are kept.
-- **Table and CSV.** Under each set of results, switch between **Cards** and **Table**. Click a column header in the table to sort by it. **Download CSV** saves the results, in the current order, for a spreadsheet or CRM.
+- **Table and CSV.** Under each set of results, switch between **Cards** and **Table**. Click a column header in the table to sort by it. **Download CSV** saves the rows on screen, in the current order, for a spreadsheet or CRM.
+- **Filter.** Above the results, type in the box to keep only results whose name, handle, signal, topic or reason contains the text, or click a signal chip such as `switching (3)` to keep that signal (click it again to clear). Text and chip combine, and the page shows "N of M" while filtered.
 
 Past chats are listed on the left. The list is saved in this browser only.
 
