@@ -35,6 +35,9 @@ main { flex: 1; display: flex; flex-direction: column; min-width: 0; }
 .wrap { max-width: 820px; margin: 0 auto; }
 .empty { color: var(--muted); text-align: center; margin-top: 18vh; }
 .empty h2 { color: var(--ink); font-size: 22px; margin-bottom: 6px; }
+.keyform { display: flex; gap: 8px; max-width: 460px; margin: 16px auto 8px; }
+.keyform input { flex: 1; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; font: inherit; background: var(--bg); color: var(--ink); }
+.keymsg { min-height: 1.4em; font-size: 13px; }
 .ex { display: inline-block; margin: 6px 4px; padding: 6px 10px; border: 1px solid var(--line); border-radius: 999px; cursor: pointer; font-size: 13px; background: var(--panel); color: var(--ink); }
 .msg { margin: 0 0 18px; }
 .user { background: var(--user); padding: 10px 14px; border-radius: 14px; margin-left: auto; max-width: 80%; width: fit-content; white-space: pre-wrap; }
@@ -506,7 +509,37 @@ $("new").onclick = () => { document.body.classList.remove("side"); openSession(n
 $("menu").onclick = () => document.body.classList.toggle("side");
 $("input").addEventListener("input", grow);
 $("input").addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); if (!$("send").disabled) send(); } });
-openSession(location.hash.slice(1) || null);
+// With no key saved, the page asks for one; the server checks it with Elfa and saves it in .env.
+function askForKey() {
+  $("send").disabled = true;
+  const box = el("div", "empty");
+  box.append(el("h2", null, "Add your Elfa API key"), el("div", null, "It is saved in .env on this computer and never shown in the page again."));
+  const form = el("form", "keyform");
+  const input = Object.assign(el("input"), { type: "password", placeholder: "Paste your API key", autocomplete: "off" });
+  const save = Object.assign(el("button", "primary", "Save key"), { type: "submit" });
+  const msg = el("div", "keymsg");
+  form.append(input, save);
+  form.onsubmit = async (e) => {
+    e.preventDefault();
+    save.disabled = true; msg.style.color = ""; msg.textContent = "Checking the key…";
+    try {
+      const res = await fetch("/setup", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ key: input.value }) });
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(body.message || res.statusText);
+      $("send").disabled = false;
+      openSession(location.hash.slice(1) || null);
+      $("input").focus();
+    } catch (err) {
+      msg.style.color = "var(--bad)"; msg.textContent = err.message; save.disabled = false;
+    }
+  };
+  box.append(form, msg);
+  $("thread").replaceChildren(box);
+  input.focus();
+}
+
+fetch("/setup").then((r) => r.json()).then((s) => (s.hasKey ? openSession(location.hash.slice(1) || null) : askForKey()))
+  .catch(() => openSession(location.hash.slice(1) || null));
 </script>
 </body>
 </html>
