@@ -59,6 +59,22 @@ main { flex: 1; display: flex; flex-direction: column; min-width: 0; }
 .card .why { margin-top: 4px; }
 .card .meta { margin-top: 4px; font-size: 12.5px; color: var(--muted); }
 .err { color: var(--bad); margin-top: 8px; }
+.rbar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-top: 14px; font-size: 13px; }
+.rbar .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+.rbar .seg button { border: 0; border-radius: 0; padding: 4px 10px; font-size: 13px; }
+.rbar .seg button.on { background: var(--chip); font-weight: 600; }
+.rbar .dl { padding: 4px 10px; font-size: 13px; margin-left: auto; }
+.tbl { overflow-x: auto; margin-top: 10px; border: 1px solid var(--line); border-radius: 10px; }
+.tbl table { border-collapse: collapse; width: 100%; font-size: 13px; }
+.tbl th, .tbl td { text-align: left; vertical-align: top; padding: 7px 10px; border-bottom: 1px solid var(--line); }
+.tbl tr:last-child td { border-bottom: 0; }
+.tbl th { font-weight: 600; white-space: nowrap; background: var(--chip); }
+.tbl th.sort { cursor: pointer; user-select: none; }
+.tbl th.sort:hover { color: var(--accent); }
+.tbl td.num, .tbl td.nowrap { white-space: nowrap; }
+.tbl td.why { min-width: 260px; }
+.tbl a { color: var(--accent); }
+.tbl .meta { font-size: 12px; color: var(--muted); }
 footer { border-top: 1px solid var(--line); background: var(--panel); padding: 12px 16px; }
 .composer { display: flex; gap: 8px; align-items: flex-end; }
 textarea { flex: 1; resize: none; min-height: 44px; max-height: 200px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; font: inherit; background: var(--bg); color: var(--ink); }
@@ -108,15 +124,20 @@ const EXAMPLES = [
   "Find people on X looking to hire their first GTM engineer.",
 ];
 const STORE = "research-chat.sessions";
+const VIEW_STORE = "research-chat.view";
 
 let sessions = load();          // [{id, title, createdAt}]
 let current = null;              // session view from the API
 let currentId = null;
 let pollTimer = null;
 let startedAt = {};              // turn id -> ms when we first saw it open
+let view = loadView();           // "cards" or "table", for every turn
+const sortBy = {};               // turn id -> {key, dir}
 
 function load() { try { return JSON.parse(localStorage.getItem(STORE)) || []; } catch { return []; } }
 function save() { try { localStorage.setItem(STORE, JSON.stringify(sessions)); } catch {} }
+function loadView() { try { return localStorage.getItem(VIEW_STORE) === "table" ? "table" : "cards"; } catch { return "cards"; } }
+function saveView() { try { localStorage.setItem(VIEW_STORE, view); } catch {} }
 
 async function api(path, init) {
   const res = await fetch("/api/" + path, init);
@@ -170,11 +191,10 @@ function renderResult(r) {
   for (const a of r.about || []) top.append(el("span", "badge", a));
   card.append(top);
   const a = r.author || {};
-  const who = el("div", "who");
-  const name = [a.name, a.handle ? "@" + a.handle.replace(/^@/, "") : null].filter(Boolean).join(" ") || "Unknown author";
-  who.append(a.profileUrl ? link(a.profileUrl, name) : el("span", null, name));
-  if (a.headline) who.append(el("span", null, " · " + a.headline));
-  card.append(who);
+  const line = el("div", "who");
+  line.append(a.profileUrl ? link(a.profileUrl, who(a)) : el("span", null, who(a)));
+  if (a.headline) line.append(el("span", null, " · " + a.headline));
+  card.append(line);
   if (r.whyNow) card.append(el("div", "why", r.whyNow));
   const meta = el("div", "meta src");
   meta.append(el("span", null, r.source + " · "), link(r.url, "open post"));
@@ -182,6 +202,103 @@ function renderResult(r) {
   if (typeof r.rating === "number") meta.append(el("span", null, " · rating " + r.rating));
   card.append(meta);
   return card;
+}
+
+const who = (a = {}) => [a.name, a.handle ? "@" + a.handle.replace(/^@/, "") : null].filter(Boolean).join(" ") || "Unknown author";
+
+// Each sortable column: its header and the value it sorts by.
+const COLUMNS = [
+  { key: "person", label: "Person", value: (r) => who(r.author).toLowerCase() },
+  { key: "signal", label: "Signal", value: (r) => r.signal || "" },
+  { key: "confidence", label: "Confidence", value: (r) => r.confidence ?? 0 },
+  { key: "about", label: "About", value: (r) => (r.about || []).join(", ").toLowerCase() },
+  { key: "why", label: "Why now", value: null },
+  { key: "posted", label: "Post", value: (r) => (r.postedAt ? Date.parse(r.postedAt) : 0) },
+];
+
+function sorted(turn) {
+  const { key, dir } = sortBy[turn.id] || { key: "confidence", dir: -1 };
+  const col = COLUMNS.find((c) => c.key === key);
+  return [...turn.results].sort((a, b) => {
+    const x = col.value(a), y = col.value(b);
+    return (x < y ? -1 : x > y ? 1 : 0) * dir;
+  });
+}
+
+function renderTable(turn) {
+  const box = el("div", "tbl");
+  const table = el("table");
+  const head = el("tr");
+  const current = sortBy[turn.id] || { key: "confidence", dir: -1 };
+  for (const c of COLUMNS) {
+    const th = el("th", c.value ? "sort" : null, c.label + (current.key === c.key ? (current.dir < 0 ? " ↓" : " ↑") : ""));
+    if (c.value) th.onclick = () => {
+      sortBy[turn.id] = { key: c.key, dir: current.key === c.key ? -current.dir : c.key === "person" || c.key === "signal" || c.key === "about" ? 1 : -1 };
+      render();
+    };
+    head.append(th);
+  }
+  table.append(head);
+  for (const r of sorted(turn)) {
+    const a = r.author || {};
+    const tr = el("tr");
+    const person = el("td");
+    person.append(a.profileUrl ? link(a.profileUrl, who(a)) : el("span", null, who(a)));
+    if (a.headline) person.append(el("div", "meta", a.headline));
+    tr.append(person,
+      el("td", "nowrap", r.signal || ""),
+      el("td", "num", (r.confidence ?? 0).toFixed(2)),
+      el("td", null, (r.about || []).join(", ")),
+      el("td", "why", r.whyNow || ""));
+    const post = el("td", "nowrap");
+    post.append(link(r.url, `${r.source || "post"} · ${r.postedAt ? new Date(r.postedAt).toLocaleDateString() : "open"}`));
+    tr.append(post);
+    table.append(tr);
+  }
+  box.append(table);
+  return box;
+}
+
+// A cell starting with = + - @ would run as a formula in a spreadsheet; prefix it with '.
+function csvCell(v) {
+  let s = v == null ? "" : String(v);
+  if (/^[=+\-@\t\r]/.test(s)) s = "'" + s;
+  return /[",\n\r]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+}
+
+function downloadCsv(turn) {
+  const header = ["name", "handle", "profile_url", "headline", "signal", "confidence", "about", "why_now", "source", "post_url", "posted_at"];
+  const rows = sorted(turn).map((r) => {
+    const a = r.author || {};
+    return [a.name, a.handle, a.profileUrl, a.headline, r.signal, r.confidence, (r.about || []).join("; "), r.whyNow, r.source, r.url, r.postedAt];
+  });
+  const text = [header, ...rows].map((row) => row.map(csvCell).join(",")).join("\r\n");
+  const url = URL.createObjectURL(new Blob(["\ufeff" + text], { type: "text/csv;charset=utf-8" }));
+  const a = el("a"); a.href = url; a.download = `elfa-research-${currentId.slice(0, 8)}-turn${turn.seq}.csv`;
+  document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+function renderResults(turn) {
+  const box = el("div");
+  const bar = el("div", "rbar");
+  const seg = el("span", "seg");
+  for (const [mode, label] of [["cards", "Cards"], ["table", "Table"]]) {
+    const b = el("button", view === mode ? "on" : null, label);
+    b.onclick = () => { view = mode; saveView(); render(); };
+    seg.append(b);
+  }
+  const dl = el("button", "dl", "Download CSV");
+  dl.onclick = () => downloadCsv(turn);
+  bar.append(seg, dl);
+  box.append(bar);
+  if (view === "table") box.append(renderTable(turn));
+  else {
+    const list = el("div", "results");
+    for (const r of sorted(turn)) list.append(renderResult(r));
+    box.append(list);
+  }
+  return box;
 }
 
 function renderTurn(turn) {
@@ -210,11 +327,7 @@ function renderTurn(turn) {
     bot.append(st);
     if (turn.answer) bot.append(renderAnswer(turn.answer));
     if (turn.error) bot.append(el("div", "err", `${turn.error.code}: ${turn.error.message}`));
-    if (turn.results?.length) {
-      const list = el("div", "results");
-      for (const r of [...turn.results].sort((a, b) => (b.confidence ?? 0) - (a.confidence ?? 0))) list.append(renderResult(r));
-      bot.append(list);
-    }
+    if (turn.results?.length) bot.append(renderResults(turn));
   }
   wrap.append(bot);
   return wrap;

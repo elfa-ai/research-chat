@@ -28,15 +28,23 @@ Nothing else: the app has no packages to install.
 
    Then open `.env` and replace `your-key-here` with your key.
 
-3. Start the app:
+3. Check the key:
+
+   ```bash
+   node server.mjs --check
+   ```
+
+   It prints `OK: the key works and has research access.` If it prints something else, see [When something goes wrong](#when-something-goes-wrong).
+
+4. Start the app:
 
    ```bash
    node server.mjs
    ```
 
-4. Open <http://localhost:5620> in your browser.
+5. Open <http://localhost:5620> in your browser.
 
-To stop it, press Ctrl+C in the terminal. To run it again later, repeat steps 3 and 4.
+To stop it, press Ctrl+C in the terminal. To run it again later, repeat steps 4 and 5.
 
 ## Set it up with a coding agent
 
@@ -53,6 +61,7 @@ Clone https://github.com/elfa-ai/research-chat and follow its AGENTS.md to set i
 - **Answer its questions.** If a question is too broad, the agent replies with a few questions instead of results. Answer them in the chat.
 - **Read the results.** Each result shows the kind of signal (such as `switching` or `complaining`), a confidence from 0 to 1, what it is about, the author, why it matters now, and a link to the post.
 - **Cancel.** **Cancel** stops a running turn. Results it found before the stop are kept.
+- **Table and CSV.** Under each set of results, switch between **Cards** and **Table**. Click a column header in the table to sort by it. **Download CSV** saves the results, in the current order, for a spreadsheet or CRM.
 
 Past chats are listed on the left. The list is saved in this browser only.
 

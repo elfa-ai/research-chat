@@ -35,6 +35,28 @@ if (!key) {
   process.exit(1);
 }
 
+// --check: one call with a session id that cannot exist. 404 means the key works and has
+// research access; 401 and 403 mean it does not.
+if (args.includes("--check")) {
+  const verdicts = {
+    404: ["OK: the key works and has research access.", 0],
+    401: ["The key is wrong or revoked (401). Check .env.", 1],
+    403: ["The key works but has no research access (403). Ask your Elfa contact to turn it on.", 1],
+  };
+  try {
+    const response = await fetch(`${base}/v3/research/sessions/00000000-0000-4000-8000-000000000000`, {
+      headers: { "x-elfa-api-key": key },
+      signal: AbortSignal.timeout(15_000),
+    });
+    const [message, code] = verdicts[response.status] ?? [`Unexpected answer from ${base}: ${response.status}`, 1];
+    console.log(message);
+    process.exit(code);
+  } catch (error) {
+    console.log(`Could not reach ${base}: ${error.message}`);
+    process.exit(1);
+  }
+}
+
 const page = join(here, "index.html");
 
 const readBody = (req) =>
