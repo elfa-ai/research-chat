@@ -4,12 +4,13 @@ This repo is a chat app for Elfa's research API: `index.html` (the page) and `se
 
 ## Set it up for the user
 
-1. Check that `node --version` is 18 or later. If Node is missing or older, tell the user to install the current LTS from https://nodejs.org and stop.
-2. Start the server in the background: `node server.mjs`. It starts without a key. If port 5620 is in use, add `--port <free port>`.
-3. Check it: `curl -s -o /dev/null -w '%{http_code}' http://localhost:5620/` must print `200`.
-4. Open `http://localhost:<port>` in the user's browser (`open` on macOS, `xdg-open` on Linux, `start` on Windows). Do not stop to wait for the user.
-5. If `.env` exists, run `node server.mjs --check` and tell the user its message. If it does not exist, the page asks for the key: tell the user to paste it there. The page checks the key with Elfa and saves it in `.env`. Never ask for the key in chat, print it, echo it into a command, or commit `.env` (it is in `.gitignore`).
-6. Tell the user the URL, that they can ask a question once the key is saved, and how to stop the server.
+The user does not need to create `.env` or give you the key: the page asks for it. Do not ask for the key in chat, and do not wait for the user before starting the app.
+
+1. Run `sh setup.sh` in the background (it keeps running while the app is in use). It checks Node, gets the latest code, starts the server on the first free port from 5620, and opens the page in the browser.
+2. When it prints `Elfa Research is running: http://localhost:<port>`, tell the user: the page is open; paste your Elfa API key there the first time, then ask a question.
+3. If it prints that Node.js is missing or too old, tell the user to install the LTS version from https://nodejs.org and run the setup again.
+
+Never print the key, echo it into a command, or commit `.env` (it is in `.gitignore`).
 
 If a request in the app fails with `403`, the key lacks research access: the user must ask their Elfa contact. Do not try another key.
 

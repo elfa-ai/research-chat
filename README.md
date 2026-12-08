@@ -20,17 +20,17 @@ Nothing else: the app has no packages to install.
    cd research-chat
    ```
 
-2. Start the app:
+2. Run the setup:
 
    ```bash
-   node server.mjs
+   sh setup.sh
    ```
 
-3. Open <http://localhost:5620> in your browser.
+   It checks that Node is installed, starts the app and opens <http://localhost:5620> in your browser.
 
-4. The first time, the page asks for your API key. Paste it and click **Save key**. The app checks the key with Elfa and saves it in a file named `.env` in this folder, so you only do this once. If the check fails, the page says why; see [When something goes wrong](#when-something-goes-wrong).
+3. The first time, the page asks for your API key. Paste it and click **Save key**. The app checks the key with Elfa and saves it in a file named `.env` in this folder, so you only do this once. If the check fails, the page says why; see [When something goes wrong](#when-something-goes-wrong).
 
-To stop it, press Ctrl+C in the terminal. To run it again later, repeat steps 2 and 3.
+To stop it, press Ctrl+C in the terminal. To start it again later, run `sh setup.sh` again. On Windows, run `node server.mjs` instead and open <http://localhost:5620>.
 
 You can also put the key in `.env` yourself (`cp .env.example .env`, then replace `your-key-here`) and check it with `node server.mjs --check`.
 
@@ -39,7 +39,7 @@ You can also put the key in `.env` yourself (`cp .env.example .env`, then replac
 If you use a coding agent such as Claude Code, Codex or Cursor, paste this prompt. It starts the app and opens it in your browser, where you paste your key:
 
 ```text
-Clone https://github.com/elfa-ai/research-chat and follow its AGENTS.md to set it up and start it.
+Clone https://github.com/elfa-ai/research-chat (or pull it if I already have it), then follow its AGENTS.md: run setup.sh in the background and tell me when the page is open.
 ```
 
 ## How to use it
