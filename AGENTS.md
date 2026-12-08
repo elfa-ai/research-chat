@@ -5,11 +5,11 @@ This repo is a chat app for Elfa's research API: `index.html` (the page) and `se
 ## Set it up for the user
 
 1. Check that `node --version` is 18 or later. If Node is missing or older, tell the user to install the current LTS from https://nodejs.org and stop.
-2. If `.env` does not exist, ask the user for their Elfa API key, then write `.env` with the single line `ELFA_API_KEY=<key>`. Never print the key, echo it into a command, or commit `.env` (it is in `.gitignore`).
-3. Run `node server.mjs --check`. It must print `OK: ...`; otherwise show the user its message and stop.
-4. Start the server in the background: `node server.mjs`. If port 5620 is in use, add `--port <free port>`.
-5. Check it: `curl -s -o /dev/null -w '%{http_code}' http://localhost:5620/` must print `200`.
-6. Tell the user to open `http://localhost:<port>`, and how to stop the server.
+2. Start the server in the background: `node server.mjs`. It starts without a key. If port 5620 is in use, add `--port <free port>`.
+3. Check it: `curl -s -o /dev/null -w '%{http_code}' http://localhost:5620/` must print `200`.
+4. Open `http://localhost:<port>` in the user's browser (`open` on macOS, `xdg-open` on Linux, `start` on Windows). Do not stop to wait for the user.
+5. If `.env` exists, run `node server.mjs --check` and tell the user its message. If it does not exist, the page asks for the key: tell the user to paste it there. The page checks the key with Elfa and saves it in `.env`. Never ask for the key in chat, print it, echo it into a command, or commit `.env` (it is in `.gitignore`).
+6. Tell the user the URL, that they can ask a question once the key is saved, and how to stop the server.
 
 If a request in the app fails with `403`, the key lacks research access: the user must ask their Elfa contact. Do not try another key.
 

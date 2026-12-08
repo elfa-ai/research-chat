@@ -2,10 +2,10 @@
 // Chat UI for Elfa research sessions. Serves index.html and passes /api/* to
 // <base>/v3/research/* with your API key added, so the key never reaches the page.
 //
-//   node server.mjs                      # key from ELFA_API_KEY, else from .env here
+//   node server.mjs                      # key from ELFA_API_KEY, else from .env here, else asked for on the page
 //   node server.mjs --port 5620 --base https://api.elfa.ai
 import { createServer } from "node:http";
-import { readFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -29,32 +29,36 @@ const readKey = () => {
     return undefined;
   }
 };
-const key = readKey();
-if (!key) {
-  console.error("No API key. Put ELFA_API_KEY=<your key> in .env next to server.mjs, or set ELFA_API_KEY.");
-  process.exit(1);
-}
+let key = readKey();
 
-// --check: one call with a session id that cannot exist. 404 means the key works and has
-// research access; 401 and 403 mean it does not.
-if (args.includes("--check")) {
+// One call with a session id that cannot exist. 404 means the key works and has research
+// access; 401 and 403 mean it does not.
+const checkKey = async (candidate) => {
   const verdicts = {
-    404: ["OK: the key works and has research access.", 0],
-    401: ["The key is wrong or revoked (401). Check .env.", 1],
-    403: ["The key works but has no research access (403). Ask your Elfa contact to turn it on.", 1],
+    404: [true, "OK: the key works and has research access."],
+    401: [false, "The key is wrong or revoked (401)."],
+    403: [false, "The key works but has no research access (403). Ask your Elfa contact to turn it on."],
   };
   try {
     const response = await fetch(`${base}/v3/research/sessions/00000000-0000-4000-8000-000000000000`, {
-      headers: { "x-elfa-api-key": key },
+      headers: { "x-elfa-api-key": candidate },
       signal: AbortSignal.timeout(15_000),
     });
-    const [message, code] = verdicts[response.status] ?? [`Unexpected answer from ${base}: ${response.status}`, 1];
-    console.log(message);
-    process.exit(code);
+    const [ok, message] = verdicts[response.status] ?? [false, `Unexpected answer from ${base}: ${response.status}`];
+    return { ok, message };
   } catch (error) {
-    console.log(`Could not reach ${base}: ${error.message}`);
+    return { ok: false, message: `Could not reach ${base}: ${error.message}` };
+  }
+};
+
+if (args.includes("--check")) {
+  if (!key) {
+    console.log("No API key yet. Start the app with `node server.mjs` and paste it on the page, or put ELFA_API_KEY=<your key> in .env.");
     process.exit(1);
   }
+  const { ok, message } = await checkKey(key);
+  console.log(message);
+  process.exit(ok ? 0 : 1);
 }
 
 const page = join(here, "index.html");
@@ -67,6 +71,11 @@ const readBody = (req) =>
     req.on("error", reject);
   });
 
+const json = (res, status, body) => {
+  res.writeHead(status, { "content-type": "application/json" });
+  res.end(JSON.stringify(body));
+};
+
 const server = createServer(async (req, res) => {
   const url = new URL(req.url, "http://localhost");
   try {
@@ -75,7 +84,25 @@ const server = createServer(async (req, res) => {
       res.end(readFileSync(page));
       return;
     }
+    // The page asks for the key when there is none. A JSON body and a same-origin check keep
+    // other websites from setting a key through the browser.
+    if (url.pathname === "/setup") {
+      if (req.method === "GET") return json(res, 200, { hasKey: Boolean(key) });
+      const origin = req.headers.origin;
+      if (req.method !== "POST" || !req.headers["content-type"]?.startsWith("application/json") ||
+          (origin && origin !== `http://localhost:${port}` && origin !== `http://127.0.0.1:${port}`)) {
+        return json(res, 403, { message: "Not allowed." });
+      }
+      const candidate = String(JSON.parse((await readBody(req)).toString() || "{}").key ?? "").trim();
+      if (!candidate || /\s/.test(candidate)) return json(res, 400, { message: "Paste the key itself, with no spaces." });
+      const verdict = await checkKey(candidate);
+      if (!verdict.ok) return json(res, 400, { message: verdict.message });
+      writeFileSync(join(here, ".env"), `ELFA_API_KEY=${candidate}\n`, { mode: 0o600 });
+      key = candidate;
+      return json(res, 200, { message: verdict.message });
+    }
     if (url.pathname.startsWith("/api/")) {
+      if (!key) return json(res, 401, { message: "No API key yet. Add it on the page." });
       const target = `${base}/v3/research/${url.pathname.slice("/api/".length)}${url.search}`;
       const body = req.method === "GET" ? undefined : await readBody(req);
       const upstream = await fetch(target, {
@@ -105,4 +132,5 @@ server.on("error", (error) => {
 
 server.listen(port, "127.0.0.1", () => {
   console.log(`Research chat: open http://localhost:${port}`);
+  if (!key) console.log("No API key yet: the page will ask for it.");
 });

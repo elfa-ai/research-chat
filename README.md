@@ -20,38 +20,26 @@ Nothing else: the app has no packages to install.
    cd research-chat
    ```
 
-2. Put your key in a file named `.env` in this folder:
-
-   ```bash
-   cp .env.example .env
-   ```
-
-   Then open `.env` and replace `your-key-here` with your key.
-
-3. Check the key:
-
-   ```bash
-   node server.mjs --check
-   ```
-
-   It prints `OK: the key works and has research access.` If it prints something else, see [When something goes wrong](#when-something-goes-wrong).
-
-4. Start the app:
+2. Start the app:
 
    ```bash
    node server.mjs
    ```
 
-5. Open <http://localhost:5620> in your browser.
+3. Open <http://localhost:5620> in your browser.
 
-To stop it, press Ctrl+C in the terminal. To run it again later, repeat steps 4 and 5.
+4. The first time, the page asks for your API key. Paste it and click **Save key**. The app checks the key with Elfa and saves it in a file named `.env` in this folder, so you only do this once. If the check fails, the page says why; see [When something goes wrong](#when-something-goes-wrong).
+
+To stop it, press Ctrl+C in the terminal. To run it again later, repeat steps 2 and 3.
+
+You can also put the key in `.env` yourself (`cp .env.example .env`, then replace `your-key-here`) and check it with `node server.mjs --check`.
 
 ## Set it up with a coding agent
 
-If you use a coding agent such as Claude Code, Codex or Cursor, paste this prompt and give it your key when it asks:
+If you use a coding agent such as Claude Code, Codex or Cursor, paste this prompt. It starts the app and opens it in your browser, where you paste your key:
 
 ```text
-Clone https://github.com/elfa-ai/research-chat and follow its AGENTS.md to set it up and start it. Ask me for my Elfa API key.
+Clone https://github.com/elfa-ai/research-chat and follow its AGENTS.md to set it up and start it.
 ```
 
 ## How to use it
@@ -79,9 +67,9 @@ The error shows under the message box.
 
 | Message | What to do |
 | --- | --- |
-| `No API key` when starting | Check that `.env` is in this folder and has the line `ELFA_API_KEY=<your key>`. |
+| The page asks for a key again | `.env` is missing or empty. Paste the key on the page again. |
 | `Port 5620 is in use` | Run `node server.mjs --port 5621` and open <http://localhost:5621>. |
-| `401` | The key is wrong or was revoked. Check `.env`, then restart the app. |
+| `401` | The key is wrong or was revoked. Delete `.env`, restart the app and paste the right key. |
 | `403` | The key does not have research access yet. Ask your Elfa contact. |
 | `404` on an old chat | The chat was made with another key. Remove it from the list. |
 | `409` | A turn is still running. Wait for it, or press Cancel. |
