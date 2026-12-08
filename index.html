@@ -64,6 +64,14 @@ main { flex: 1; display: flex; flex-direction: column; min-width: 0; }
 .rbar .seg button { border: 0; border-radius: 0; padding: 4px 10px; font-size: 13px; }
 .rbar .seg button.on { background: var(--chip); font-weight: 600; }
 .rbar .dl { padding: 4px 10px; font-size: 13px; margin-left: auto; }
+.fbar { display: flex; gap: 6px 8px; align-items: center; flex-wrap: wrap; margin-top: 12px; font-size: 13px; }
+.fbar input { flex: 1; min-width: 160px; max-width: 280px; padding: 5px 10px; border: 1px solid var(--line); border-radius: 8px; font: inherit; background: var(--bg); color: var(--ink); }
+.fbar input:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+.fbar .chip { padding: 2px 10px; border-radius: 999px; font-size: 12.5px; background: var(--chip); }
+.fbar .chip.on { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+.fbar .count { color: var(--muted); }
+.fbar .reset { padding: 2px 10px; font-size: 12.5px; }
+.nomatch { color: var(--muted); margin-top: 10px; }
 .tbl { overflow-x: auto; margin-top: 10px; border: 1px solid var(--line); border-radius: 10px; }
 .tbl table { border-collapse: collapse; width: 100%; font-size: 13px; }
 .tbl th, .tbl td { text-align: left; vertical-align: top; padding: 7px 10px; border-bottom: 1px solid var(--line); }
@@ -133,6 +141,7 @@ let pollTimer = null;
 let startedAt = {};              // turn id -> ms when we first saw it open
 let view = loadView();           // "cards" or "table", for every turn
 const sortBy = {};               // turn id -> {key, dir}
+const filterBy = {};             // turn id -> {text, signal}
 
 function load() { try { return JSON.parse(localStorage.getItem(STORE)) || []; } catch { return []; } }
 function save() { try { localStorage.setItem(STORE, JSON.stringify(sessions)); } catch {} }
@@ -225,7 +234,21 @@ function sorted(turn) {
   });
 }
 
-function renderTable(turn) {
+function matches(r, f) {
+  if (f.signal && r.signal !== f.signal) return false;
+  const q = f.text.trim().toLowerCase();
+  if (!q) return true;
+  const a = r.author || {};
+  return [a.name, a.handle, r.signal, ...(r.about || []), r.whyNow].some((v) => typeof v === "string" && v.toLowerCase().includes(q));
+}
+
+// The rows on screen: the turn's results, filtered, in the current sort order.
+function visible(turn) {
+  const f = filterBy[turn.id] || { text: "", signal: "" };
+  return sorted(turn).filter((r) => matches(r, f));
+}
+
+function renderTable(turn, rows) {
   const box = el("div", "tbl");
   const table = el("table");
   const head = el("tr");
@@ -239,7 +262,7 @@ function renderTable(turn) {
     head.append(th);
   }
   table.append(head);
-  for (const r of sorted(turn)) {
+  for (const r of rows) {
     const a = r.author || {};
     const tr = el("tr");
     const person = el("td");
@@ -268,7 +291,7 @@ function csvCell(v) {
 
 function downloadCsv(turn) {
   const header = ["name", "handle", "profile_url", "headline", "signal", "confidence", "about", "why_now", "source", "post_url", "posted_at"];
-  const rows = sorted(turn).map((r) => {
+  const rows = visible(turn).map((r) => {
     const a = r.author || {};
     return [a.name, a.handle, a.profileUrl, a.headline, r.signal, r.confidence, (r.about || []).join("; "), r.whyNow, r.source, r.url, r.postedAt];
   });
@@ -292,12 +315,48 @@ function renderResults(turn) {
   dl.onclick = () => downloadCsv(turn);
   bar.append(seg, dl);
   box.append(bar);
-  if (view === "table") box.append(renderTable(turn));
-  else {
-    const list = el("div", "results");
-    for (const r of sorted(turn)) list.append(renderResult(r));
-    box.append(list);
+
+  const f = (filterBy[turn.id] ||= { text: "", signal: "" });
+  const counts = new Map();
+  for (const r of turn.results) if (r.signal) counts.set(r.signal, (counts.get(r.signal) || 0) + 1);
+  const fbar = el("div", "fbar");
+  const input = el("input");
+  input.type = "search"; input.placeholder = "Filter results…"; input.value = f.text;
+  input.setAttribute("aria-label", "Filter results");
+  input.dataset.turn = turn.id;
+  fbar.append(input);
+  const chips = [...counts].map(([signal, n]) => {
+    const b = el("button", "chip", `${signal} (${n})`);
+    b.onclick = () => { f.signal = f.signal === signal ? "" : signal; fill(); };
+    fbar.append(b);
+    return [signal, b];
+  });
+  const count = el("span", "count");
+  const reset = el("button", "reset", "Clear filter");
+  reset.onclick = () => { f.text = ""; f.signal = ""; input.value = ""; fill(); };
+  fbar.append(count, reset);
+  box.append(fbar);
+  input.addEventListener("input", () => { f.text = input.value; fill(); });
+
+  const body = el("div");
+  box.append(body);
+  // Redraw only the rows, the chips and the count, so the text box keeps its focus while typing.
+  function fill() {
+    const rows = visible(turn);
+    const filtered = !!(f.text.trim() || f.signal);
+    for (const [signal, b] of chips) b.classList.toggle("on", f.signal === signal);
+    count.textContent = filtered ? `${rows.length} of ${turn.results.length}` : "";
+    reset.hidden = !filtered;
+    body.replaceChildren();
+    if (!rows.length) body.append(el("div", "nomatch", "No results match the filter."));
+    else if (view === "table") body.append(renderTable(turn, rows));
+    else {
+      const list = el("div", "results");
+      for (const r of rows) list.append(renderResult(r));
+      body.append(list);
+    }
   }
+  fill();
   return box;
 }
 
@@ -336,6 +395,8 @@ function renderTurn(turn) {
 function render() {
   const thread = $("thread");
   const nearBottom = $("log").scrollHeight - $("log").scrollTop - $("log").clientHeight < 80;
+  const ae = document.activeElement;
+  const typing = ae?.dataset?.turn ? { turn: ae.dataset.turn, start: ae.selectionStart, end: ae.selectionEnd } : null;
   thread.replaceChildren();
   if (!current) {
     const e = el("div", "empty");
@@ -353,6 +414,10 @@ function render() {
   $("cancel").hidden = !open;
   $("input").placeholder = last?.status === "needs_input" ? "Answer the questions above…" : current ? "Ask a follow-up…" : "Ask a research question…";
   renderSessions();
+  if (typing) {
+    const box = [...thread.querySelectorAll("input[data-turn]")].find((n) => n.dataset.turn === typing.turn);
+    if (box) { box.focus(); box.setSelectionRange(typing.start, typing.end); }
+  }
   if (nearBottom) $("log").scrollTop = $("log").scrollHeight;
 }
 
