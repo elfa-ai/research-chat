@@ -47,6 +47,9 @@ main { flex: 1; display: flex; flex-direction: column; min-width: 0; }
 .badge.warn { color: var(--warn); } .badge.bad { color: var(--bad); }
 .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); animation: pulse 1.2s infinite; }
 @keyframes pulse { 50% { opacity: .25; } }
+.steps { list-style: none; margin: 8px 0 0; padding: 0; font-size: 13px; color: var(--muted); }
+.steps li { margin: 2px 0; }
+.steps li.now { color: var(--ink); }
 .answer { margin-top: 8px; }
 .answer p { margin: 0 0 10px; }
 .answer ol { margin: 0 0 10px; padding-left: 22px; }
@@ -142,6 +145,7 @@ let current = null;              // session view from the API
 let currentId = null;
 let pollTimer = null;
 let startedAt = {};              // turn id -> ms when we first saw it open
+const cancelling = new Set();     // turn ids the user asked to cancel
 let view = loadView();           // "cards" or "table", for every turn
 const sortBy = {};               // turn id -> {key, dir}
 const filterBy = {};             // turn id -> {text, signal}
@@ -373,11 +377,20 @@ function renderTurn(turn) {
     st.append(el("span", "dot"));
     const p = turn.progress;
     const elapsed = Math.round((Date.now() - (turn.createdAt ? turn.createdAt * 1000 : startedAt[turn.id])) / 1000);
-    if (turn.status === "queued") st.append(el("span", null, "Queued, waiting for a worker…"));
-    else if (!p) st.append(el("span", null, "Starting…"));
-    else st.append(el("span", null, `Researching, step ${p.step}…`));
+    // Newer APIs send progress.activity (short lines, one per step); older ones send progress.step.
+    const activity = p?.activity ?? [];
+    if (cancelling.has(turn.id)) st.append(el("span", null, "Cancelling: finishing the current step…"));
+    else if (turn.status === "queued") st.append(el("span", null, "Queued, waiting for a worker…"));
+    else if (activity.length) st.append(el("span", null, "Researching…"));
+    else if (p?.step) st.append(el("span", null, `Researching, step ${p.step}…`));
+    else st.append(el("span", null, "Starting…"));
     st.append(el("span", null, `${elapsed}s`));
     bot.append(st);
+    if (activity.length) {
+      const steps = el("ul", "steps");
+      for (const a of activity) steps.append(el("li", a.done ? null : "now", `${a.done ? "✓" : "…"} ${a.label}`));
+      bot.append(steps);
+    }
   } else {
     const label = {
       answered: ["Answered", ""], needs_input: ["Needs your input", "warn"], stopped_limit: ["Stopped early: partial answer", "warn"],
@@ -415,6 +428,8 @@ function render() {
   const open = last && OPEN.has(last.status);
   $("send").disabled = !!open;
   $("cancel").hidden = !open;
+  $("cancel").disabled = !!open && cancelling.has(last.id);
+  $("cancel").textContent = $("cancel").disabled ? "Cancelling…" : "Cancel";
   $("input").placeholder = last?.status === "needs_input" ? "Answer the questions above…" : current ? "Ask a follow-up…" : "Ask a research question…";
   renderSessions();
   if (typing) {
@@ -497,8 +512,10 @@ async function send() {
 
 async function cancel() {
   if (!currentId) return;
+  const turnId = current?.turns.at(-1)?.id;
+  if (turnId) { cancelling.add(turnId); render(); }
   try { current = await api(`sessions/${currentId}/cancel`, { method: "POST" }); render(); schedule(1500); }
-  catch (e) { showError(e.message); }
+  catch (e) { cancelling.delete(turnId); render(); showError(e.message); }
 }
 
 function grow() { const t = $("input"); t.style.height = "auto"; t.style.height = Math.min(t.scrollHeight, 200) + "px"; }
