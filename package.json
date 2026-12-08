@@ -1,0 +1,11 @@
+{
+  "name": "elfa-research-chat",
+  "private": true,
+  "description": "Chat app for Elfa's research API",
+  "scripts": {
+    "start": "node server.mjs"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}
