@@ -3,7 +3,8 @@
   "private": true,
   "description": "Chat app for Elfa's research API",
   "scripts": {
-    "start": "node server.mjs"
+    "start": "node server.mjs",
+    "check": "node server.mjs --check"
   },
   "engines": {
     "node": ">=18"
