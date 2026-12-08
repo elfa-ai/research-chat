@@ -86,4 +86,6 @@ The app calls four routes on `https://api.elfa.ai`, each with your key in the `x
 | `POST /v3/research/sessions/:id/messages` with `{"prompt": "..."}` | Sends a follow-up. |
 | `POST /v3/research/sessions/:id/cancel` | Stops the running turn. |
 
+See [API.md](API.md) for the full guide: request and response fields, turn statuses, cancelling, limits and errors.
+
 This API is in early access and its responses may change.
