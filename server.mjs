@@ -76,23 +76,38 @@ const json = (res, status, body) => {
   res.end(JSON.stringify(body));
 };
 
+// Requests must come from this app's own page. The Host check stops DNS rebinding (another
+// site's name pointed at 127.0.0.1); the Origin and JSON checks stop other websites from
+// sending requests through the user's browser (a cross-site JSON POST needs a CORS preflight,
+// which this server never grants).
+const ownHosts = () => [`localhost:${port}`, `127.0.0.1:${port}`];
+const fromOwnPage = (req) =>
+  !req.headers.origin || ownHosts().some((host) => req.headers.origin === `http://${host}`);
+const isJson = (req) => req.headers["content-type"]?.startsWith("application/json") ?? false;
+
+// The four research routes the page uses, and nothing else.
+const ID = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
+const API_ROUTES = [
+  ["POST", new RegExp("^sessions$")],
+  ["GET", new RegExp(`^sessions/${ID}$`)],
+  ["POST", new RegExp(`^sessions/${ID}/messages$`)],
+  ["POST", new RegExp(`^sessions/${ID}/cancel$`)],
+];
+
 const server = createServer(async (req, res) => {
   const url = new URL(req.url, "http://localhost");
   try {
+    if (!ownHosts().includes(req.headers.host ?? "")) return json(res, 403, { message: "Not allowed." });
+    if (req.method !== "GET" && (!isJson(req) || !fromOwnPage(req))) return json(res, 403, { message: "Not allowed." });
     if (req.method === "GET" && (url.pathname === "/" || url.pathname === "/index.html")) {
       res.writeHead(200, { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" });
       res.end(readFileSync(page));
       return;
     }
-    // The page asks for the key when there is none. A JSON body and a same-origin check keep
-    // other websites from setting a key through the browser.
+    // The page asks for the key when there is none.
     if (url.pathname === "/setup") {
       if (req.method === "GET") return json(res, 200, { hasKey: Boolean(key) });
-      const origin = req.headers.origin;
-      if (req.method !== "POST" || !req.headers["content-type"]?.startsWith("application/json") ||
-          (origin && origin !== `http://localhost:${port}` && origin !== `http://127.0.0.1:${port}`)) {
-        return json(res, 403, { message: "Not allowed." });
-      }
+      if (req.method !== "POST") return json(res, 405, { message: "Not allowed." });
       const candidate = String(JSON.parse((await readBody(req)).toString() || "{}").key ?? "").trim();
       if (!candidate || /\s/.test(candidate)) return json(res, 400, { message: "Paste the key itself, with no spaces." });
       const verdict = await checkKey(candidate);
@@ -102,8 +117,12 @@ const server = createServer(async (req, res) => {
       return json(res, 200, { message: verdict.message });
     }
     if (url.pathname.startsWith("/api/")) {
+      const route = url.pathname.slice("/api/".length);
+      if (!API_ROUTES.some(([method, path]) => method === req.method && path.test(route))) {
+        return json(res, 404, { message: "Not found." });
+      }
       if (!key) return json(res, 401, { message: "No API key yet. Add it on the page." });
-      const target = `${base}/v3/research/${url.pathname.slice("/api/".length)}${url.search}`;
+      const target = `${base}/v3/research/${route}`;
       const body = req.method === "GET" ? undefined : await readBody(req);
       const upstream = await fetch(target, {
         method: req.method,
